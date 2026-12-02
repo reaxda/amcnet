@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Jadwal Sidang PN Jombang</title>
+<style>
+:root{--bg:#f4f6f4;--card:#fff;--tx:#18211b;--mut:#5d6b62;--pri:#14532d;--acc:#dcfce7;--bd:#dde4de}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1511;--card:#18211b;--tx:#e8efe9;--mut:#9aaa9f;--pri:#4ade80;--acc:#1d3a27;--bd:#28352c}}
+*{box-sizing:border-box}
+body{margin:0;font:15px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:env(safe-area-inset-bottom)}
+header{position:sticky;top:0;background:#14532d;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;z-index:5}
+h1{font-size:17px;margin:0}
+#meta{font-size:12px;opacity:.85;margin-top:2px}
+.bar{display:flex;gap:8px;margin-top:8px}
+input,select{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:0;font-size:15px;background:#fff;color:#111}
+button{border:0;border-radius:10px;padding:9px 14px;font-size:16px;background:#dcfce7;color:#14532d;font-weight:700}
+main{padding:10px 12px 40px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px;margin-bottom:10px;display:flex;gap:12px}
+.jam{font-weight:700;font-size:16px;color:var(--pri);min-width:62px}
+.no{font-weight:600}
+.ag{margin:4px 0}
+.tag{display:inline-block;font-size:12px;background:var(--acc);color:var(--pri);padding:2px 8px;border-radius:99px;margin-right:4px}
+.mut{color:var(--mut);font-size:12px;margin-top:3px}
+#st{padding:8px 14px;font-size:13px;color:var(--mut)}
+.empty{text-align:center;color:var(--mut);padding:40px 0}
+.card{cursor:pointer}
+#dm{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end}
+#dm[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-height:88%;overflow:auto;border-radius:18px 18px 0 0;padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
+.sh{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:16px}
+.kv{padding:8px 0;border-bottom:1px solid var(--bd)}.k{font-size:12px;color:var(--mut)}.v{white-space:pre-wrap}
+.sheet a{color:var(--pri);font-weight:600}.sheet h3{font-size:14px;margin:14px 0 0}
+.sheet input,.sheet select{width:100%;margin:4px 0 8px;border:1px solid var(--bd)}.sheet button{width:100%;margin-top:6px}
+.chips{display:flex;gap:6px;margin-top:8px}.chips button{flex:1;padding:7px;font-size:14px;background:rgba(255,255,255,.18);color:#fff}.chips button.on{background:#fff;color:#14532d}#df{min-width:0}#dx{flex:none;padding:9px 12px}
+.env{display:inline-block;font-size:11px;padding:1px 7px;border-radius:99px;margin-left:6px;background:rgba(255,255,255,.22);color:#fff;font-weight:600;vertical-align:middle}
+.warn{background:#fee2e2;color:#991b1b;border:1px solid #fca5a5;border-radius:10px;padding:8px 10px;font-size:12px;margin:8px 12px 0;display:none}
+@media(prefers-color-scheme:dark){.warn{background:#3b1212;color:#fca5a5;border-color:#7f1d1d}}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚖️ Jadwal Sidang · PN Jombang <span id="env" class="env">…</span></h1>
+  <div id="meta">Memuat…</div>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Cari nomor perkara / agenda">
+    <select id="r"><option value="">Semua ruang</option></select>
+    <button id="rf" aria-label="Muat ulang">↻</button><button id="cf" aria-label="Pengaturan">⚙</button>
+  </div>
+<div class="chips" id="chips"><button data-j="" class="on">Semua</button><button data-j="pidana">Pidana</button><button data-j="perdata">Perdata</button></div><div class="bar"><input id="df" type="date" aria-label="Tanggal"><button id="dx" aria-label="Semua tanggal">✕</button><select id="mj"><option value="">Semua majelis</option></select></div></header>
+<div id="warn" class="warn"></div>
+<div id="st"></div>
+<main id="list"></main>
+<div id="dm" hidden><div class="sheet"><div class="sh"><b id="dt"></b><button id="dc">✕</button></div><div id="db"></div></div></div>
+<script>
+/* ===== Deteksi lingkungan ===== */
+const ENV = (() => {
+  const p = location.protocol, h = location.hostname;
+  if (p === "file:") return { key: "file", label: "Lokal (file://)", local: true, online: true, note: "" };
+  if (/^localhost$|^127\.0\.0\.1$|^\[::1\]$/.test(h)) return { key: "dev", label: "Dev (localhost)", local: true, online: true, note: "" };
+  if (p === "https:") return { key: "https", label: "HTTPS", local: false, online: true,
+    note: "Halaman ini HTTPS — server lokal HTTP (192.168.8.100) akan diblokir browser (mixed content + CORS). Mode lokal dimatikan otomatis. Untuk akses server lokal, buka file ini dari penyimpanan HP (file://) atau bungkus jadi APK WebView." };
+  return { key: "http", label: "HTTP", local: true, online: true, note: "" };
+})();
+$("env").textContent = ENV.label;
+
+const SRC="https://sipp.pn-jombang.go.id/list_jadwal_sidang/";
+const PROXIES=[u=>u,u=>"https://corsproxy.io/?"+encodeURIComponent(u),u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)];
+const T="Selasa, 01 Des. 2026",C="RUANG SIDANG CAKRA",R="RUANG SIDANG TIRTA";
+const SNAP={updated:"01 Des 2026 16:58 WIB",rows:[
+["10:00","318/Pid.B/2026/PN Jbg",C,"Pembacaan surat dakwaan"],["10:00","317/Pid.Sus/2026/PN Jbg",C,"Pembacaan dakwaan"],["11:45","316/Pid.Sus/2026/PN Jbg",C,"Sidang pertama, pembacaan surat dakwaan"],["10:00","315/Pid.Sus/2026/PN Jbg",C,"Pembacaan dakwaan"],["11:00","314/Pid.B/2026/PN Jbg",C,"Pembuktian saksi dari Penuntut Umum"],["12:00","312/Pid.Sus/2026/PN Jbg",R,"Tuntutan pidana"],["10:00","311/Pid.B/2026/PN Jbg",R,"Pembuktian dari PU"],["10:00","307/Pid.B/2026/PN Jbg",R,"Mekanisme keadilan restoratif"],["10:00","306/Pid.B/2026/PN Jbg",R,"Pemeriksaan terdakwa"],["10:00","305/Pid.Sus/2026/PN Jbg",C,"Pembuktian lanjutan dari Penuntut Umum"],["11:30","304/Pid.Sus/2026/PN Jbg",C,"Pembuktian Penuntut Umum"],["10:00","303/Pid.B/2026/PN Jbg",R,"Pemeriksaan saksi tambahan dari PU"],["11:20","301/Pid.B/2026/PN Jbg",C,"Pemeriksaan terdakwa"],["10:00","300/Pid.Sus/2026/PN Jbg",R,"Pemeriksaan terdakwa"],["10:00","299/Pid.Sus/2026/PN Jbg",R,"Saksi tambahan PU dan pemeriksaan terdakwa"],["11:00","298/Pid.B/2026/PN Jbg",C,"Pemeriksaan Terdakwa"],["10:00","297/Pid.Sus/2026/PN Jbg",R,"Pemeriksaan saksi tambahan dari PU"],["10:35","296/Pid.Sus/2026/PN Jbg",R,"Saksi tambahan dari penuntut umum"],["11:00","291/Pid.B/2026/PN Jbg",C,"Pembuktian dari Penuntut Umum"],["17:00","290/Pid.Sus/2026/PN Jbg",R,"Pembacaan Putusan"],["11:50","288/Pid.B/2026/PN Jbg",R,"Pembuktian/saksi PU dan pemeriksaan terdakwa"],["13:00","286/Pid.Sus/2026/PN Jbg",C,"Pembacaan Tuntutan dari Penuntut Umum"],["15:00","282/Pid.B/2026/PN Jbg",R,"Tuntutan pidana penuntut umum"],["11:30","281/Pid.Sus/2026/PN Jbg",C,"Pembacaan Putusan"],["14:00","280/Pid.Sus/2026/PN Jbg",R,"Pembacaan surat tuntutan"],["14:00","279/Pid.Sus/2026/PN Jbg",R,"Pembacaan surat tuntutan"],["12:00","277/Pid.B/2026/PN Jbg",R,"Tuntutan pidana"],["13:10","273/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["14:00","269/Pid.Sus/2026/PN Jbg",R,"Pembelaan dari Terdakwa/Advokat"],["11:00","268/Pid.B/2026/PN Jbg",R,"Pembacaan putusan"],["10:45","267/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["11:00","266/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["13:00","263/Pid.Sus/2026/PN Jbg",R,"Tuntutan pidana dan pledoi"],["16:30","261/Pid.Sus/2026/PN Jbg",R,"Pembacaan Putusan"],["10:30","260/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["13:00","258/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["13:10","256/Pid.Sus/2026/PN Jbg",C,"Pembelaan tertulis"],["16:00","253/Pid.Sus/2026/PN Jbg",R,"Pembacaan putusan"],["15:30","252/Pid.Sus/2026/PN Jbg",R,"Pembacaan putusan"],["11:00","248/Pid.B/2026/PN Jbg",C,"Pembacaan Putusan"],["15:00","247/Pid.Sus/2026/PN Jbg",R,"Pembacaan Putusan"],["14:30","245/Pid.Sus/2026/PN Jbg",R,"Pembacaan putusan"]
+].map(r=>({tgl:T,jam:r[0],no:r[1],keliling:"TIDAK",ruang:r[2],agenda:r[3]}))};
+let DATA=[],FJ="",FD="",FM="",META2="",BASE={H:"",U:""};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function parse(html){
+  const d=new DOMParser().parseFromString(html,"text/html");
+  const rows=[];
+  d.querySelectorAll("table tr").forEach(tr=>{
+    const c=[...tr.querySelectorAll("td")].map(td=>td.textContent.trim());
+    if(c.length<7||!/\/PN /.test(c[3]||""))return;
+    let url="";
+    tr.querySelectorAll("a[href]").forEach(a=>{const h=a.getAttribute("href");if(h&&h!=="#"&&!h.startsWith("javascript")&&!url){try{url=new URL(h,SRC).href}catch(e){}}});
+    rows.push({tgl:c[1],jam:c[2],no:c[3],keliling:c[4],ruang:c[5],agenda:c[6],url});
+  });
+  const m=d.body.textContent.match(/Pembaharuan Data\s*:\s*([^,]+)/);
+  return{updated:m?m[1].trim():"",rows};
+}
+async function getHtml(u){
+  for(const p of PROXIES){
+    try{const r=await fetch(p(u),{cache:"no-store"});if(r.ok){const t=await r.text();if(t.length>200)return t}}catch(e){}
+  }
+  throw new Error("gagal");
+}
+function parseDetail(html){
+  const d=new DOMParser().parseFromString(html,"text/html");
+  const kv=[],tabs=[];
+  d.querySelectorAll("table").forEach(t=>{
+    const trs=[...t.querySelectorAll("tr")];
+    const head=trs.length&&trs[0].querySelectorAll("th").length>=3?[...trs[0].querySelectorAll("th")].map(h=>h.textContent.trim()):null;
+    if(head){
+      const rows=trs.slice(1).map(tr=>[...tr.querySelectorAll("td")].map(td=>td.textContent.trim().replace(/\s+/g," "))).filter(r=>r.length>=2);
+      if(rows.length)tabs.push({head,rows});
+      return;
+    }
+    trs.forEach(tr=>{
+      let c=[...tr.querySelectorAll("th,td")].map(x=>x.textContent.trim().replace(/[ \t]+/g," ").replace(/\n\s*\n+/g,"\n")).filter((x,i,a)=>x!==":");
+      if(c.length>=2&&c[0]&&c[0].length<60)kv.push([c[0],c.slice(1).join(" ")]);
+    });
+  });
+  return{kv,tabs};
+}
+async function openDetail(x){
+  const dm=$("dm"),db=$("db");
+  $("dt").textContent=x.no;dm.hidden=false;
+  const base=`<div class="kv"><div class="k">Jadwal</div><div class="v">${esc(x.tgl)} · ${esc(x.jam)} · ${esc(x.ruang)}</div></div><div class="kv"><div class="k">Agenda</div><div class="v">${esc(x.agenda)}</div></div>`;
+  const link=u=>`<p><a href="${esc(u)}" target="_blank" rel="noopener">Buka di situs SIPP ›</a></p>`;
+  if(x.extra){let h=base;x.extra.forEach(([k,v])=>{h+=`<div class="kv"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`});db.innerHTML=h+(x.url?link(x.url):"");return}
+  if(!x.url){db.innerHTML=base+'<p class="mut">Tautan detail tidak tersedia (mode offline / data contoh).</p>'+link(SRC);return}
+  db.innerHTML=base+'<p class="mut">Memuat detail perkara…</p>';
+  try{
+    const o=parseDetail(await getHtml(x.url));
+    let h=base;
+    const seen=new Set(["Jadwal","Agenda"]);
+    o.kv.forEach(([k,v])=>{if(!v||seen.has(k+v))return;seen.add(k+v);h+=`<div class="kv"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`});
+    o.tabs.forEach(t=>{h+='<h3>Tabel</h3>';t.rows.forEach(r=>{h+='<div class="kv">'+r.map((v,i)=>v?`<div><span class="k">${esc(t.head[i]||"")}:</span> ${esc(v)}</div>`:"").join("")+'</div>'})});
+    if(!o.kv.length&&!o.tabs.length)h+='<p class="mut">Detail tidak terbaca otomatis.</p>';
+    db.innerHTML=h+link(x.url);
+  }catch(e){db.innerHTML=base+'<p class="mut">Gagal memuat detail. Periksa koneksi.</p>'+link(x.url)}
+}
+async function loadOnline(){
+  $("meta").textContent="Mengambil data dari SIPP…";
+  for(const p of PROXIES){
+    try{
+      const res=await fetch(p(SRC),{cache:"no-store"});
+      if(!res.ok)continue;
+      const out=parse(await res.text());
+      if(!out.rows.length)continue;
+      try{localStorage.setItem("sidang",JSON.stringify(out))}catch(e){}
+      return show(out,"Langsung dari SIPP");
+    }catch(e){}
+  }
+  let c=null;try{c=JSON.parse(localStorage.getItem("sidang"))}catch(e){}
+  if(c)return show(c,"Offline · data tersimpan");
+  show(SNAP,"Offline · data contoh");
+}
+function show(o,note){
+  DATA=o.rows;META2=o.updated;
+  $("meta").textContent=note+" · "+(o.updated||"")+" · "+o.rows.length+" perkara";
+  const rs=[...new Set(DATA.map(x=>x.ruang).filter(Boolean))].sort();
+  $("r").innerHTML='<option value="">Semua ruang</option>'+rs.map(x=>`<option>${esc(x)}</option>`).join("");
+  const ms=[...new Set(DATA.map(x=>x.majelis).filter(Boolean))].sort();
+  if(!ms.includes(FM))FM="";
+  $("mj").innerHTML='<option value="">Semua majelis</option>'+ms.map(x=>`<option>${esc(x)}</option>`).join("");
+  $("mj").value=FM;$("mj").style.display=ms.length?"":"none";
+  const ds=DATA.map(dstr).filter(Boolean).sort();$("df").removeAttribute("min");$("df").removeAttribute("max");
+  render();
+}
+const MN={jan:0,feb:1,peb:1,mar:2,apr:3,mei:4,may:4,jun:5,jul:6,agu:7,aug:7,sep:8,okt:9,oct:9,nov:10,des:11,dec:11};
+function dparse(t){t=t||"";const m=t.match(/(\d{1,2})\s+([A-Za-z]{3})/),y=t.match(/\b(20\d\d)\b/);if(!m||!y)return null;const mo=MN[m[2].toLowerCase()];return mo==null?null:new Date(+y[1],mo,+m[1])}
+const dstr=x=>{const d=dparse(x.tgl);return d?d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"):""};
+const dk=x=>{const d=dparse(x.tgl);return d?d.getTime():0};
+const jk=x=>/Pid/i.test(x.no||"")?"pidana":/Pdt/i.test(x.no||"")?"perdata":/pidana/i.test(x.jenis||"")?"pidana":/perdata/i.test(x.jenis||"")?"perdata":"";
+const jl=x=>({pidana:"Pidana",perdata:"Perdata"}[jk(x)]||"");
+const rng=()=>{const ds=DATA.map(dstr).filter(Boolean).sort();return ds.length?ds[0].split("-").reverse().join("/")+" – "+ds[ds.length-1].split("-").reverse().join("/"):"-"};
+function render(){
+  const q=$("q").value.toLowerCase(),r=$("r").value;
+  const f=DATA.filter(x=>(!r||x.ruang===r)&&(!FJ||jk(x)===FJ)&&(!FD||dstr(x)===FD)&&(!FM||x.majelis===FM)&&(!q||(x.no+" "+x.agenda+" "+x.tgl).toLowerCase().includes(q))).sort((a,b)=>dk(a)-dk(b)||a.jam.localeCompare(b.jam));
+  $("st").textContent=f.length+" sidang ditampilkan";
+  $("list").innerHTML=f.length?f.map(x=>`<div class="card" data-i="${DATA.indexOf(x)}"><div class="jam">${esc(x.jam||(x.tgl.match(/^\d{1,2} \w+/)||[""])[0])}</div><div><div class="no">${esc(x.no)}</div><div class="ag">${esc(x.agenda)}</div>${(x.jenis||jl(x))?`<span class="tag">${esc(x.jenis||jl(x))}</span>`:""}${x.ruang?`<span class="tag">${esc(x.ruang.replace("RUANG SIDANG ","R. "))}</span>`:""}${x.keliling==="YA"?'<span class="tag">Keliling</span>':""}${x.majelis?`<div class="mut">Majelis: ${esc(x.majelis)}</div>`:""}<div class="mut">${esc(x.tgl)} · Ketuk untuk detail ›</div></div></div>`).join(""):'<div class="empty">Tidak ada sidang untuk filter ini.'+(DATA.length?'<br>Data tersedia: '+rng()+'<br><br><button id="clr">Hapus semua filter</button>':'')+'</div>';
+}
+/* ===== Utilitas tanggal hari ini ===== */
+function todayISO(){
+  const d=new Date();
+  return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+}
+/* ===== Server lokal ===== */
+function cfg(){
+  let c={};try{c=JSON.parse(localStorage.getItem("cfg"))||{}}catch(e){}
+  const o=Object.assign({mode:"auto",searchUrl:"http://192.168.8.100/sipp/sidang_list",loginUrl:"http://192.168.8.100/sipp/login",uf:"username",pf:"password",user:"",pass:"",extra:"",autoToday:"1"},c);
+  if(/dashboard|sidang_list\/search/.test(o.searchUrl))o.searchUrl="http://192.168.8.100/sipp/sidang_list";
+  // >>> AUTO-DETECT: kalau HTTPS (GitHub Pages dsb), paksa mode online
+  if(ENV.key==="https"){
+    if(o.mode!=="online"){
+      o.mode="online";
+      try{localStorage.setItem("cfg",JSON.stringify(o))}catch(e){}
+    }
+  }
+  return o;
+}
+const to=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error("Tidak terhubung (waktu habis)")),ms))]);
+const LH={"Content-Type":"application/x-www-form-urlencoded"};
+const needLogin=h=>/type=["']?password/i.test(h);
+let RAW="";
+const strip=v=>{const d=new DOMParser().parseFromString("<body>"+String(v==null?"":v)+"</body>","text/html");return d.body.textContent.trim().replace(/\s+/g," ")};
+function parseJson(j,base){
+  let arr=null,hs=null;
+  const walk=v=>{if(arr||hs)return;
+    if(Array.isArray(v)){if(v.length&&typeof v[0]==="object"){arr=v;return}v.forEach(walk)}
+    else if(v&&typeof v==="object")Object.values(v).forEach(walk);
+    else if(typeof v==="string"&&/<tr/i.test(v))hs=v};
+  walk(j);
+  if(hs)return parseLocal(/<table/i.test(hs)?hs:"<table>"+hs+"</table>",base);
+  if(!arr)return{rows:[]};
+  const rows=arr.map(o=>{
+    if(Array.isArray(o)){const c=o.map(strip);return{tgl:c.find(x=>/\d{1,2}[ \/-]\w+[ \/-]\d{2,4}/.test(x))||"",jam:c.find(x=>/^\d{1,2}[:.]\d{2}/.test(x))||"",no:c.find(x=>/\//.test(x))||c[1]||"",keliling:"",ruang:c.find(x=>/ruang/i.test(x))||"",agenda:c.slice().sort((a,b)=>b.length-a.length)[0]||"",url:"",extra:c.map((v,i)=>["Kolom "+(i+1),v]).filter(e=>e[1])}}
+    const ks=Object.keys(o),kx=re=>ks.find(k=>re.test(k.toLowerCase())),g=k=>k?strip(o[k]):"";
+    const ex=ks.map(k=>[k,strip(o[k])]).filter(e=>e[1]);
+    return{tgl:g(kx(/tanggal|tgl/)),jam:g(kx(/jam|waktu/)),no:g(kx(/perkara|nomor|no_/))||(ex.find(e=>/\//.test(e[1]))||[])[1]||"",keliling:g(kx(/keliling/)),majelis:g(kx(/majelis|hakim/)),ruang:g(kx(/ruang/)),agenda:g(kx(/agenda|acara/)),url:"",extra:ex}
+  });
+  return{updated:new Date().toLocaleString("id-ID"),rows};
+}
+function parseAny(h,base){
+  const t=h.trim();
+  if(t[0]==="{"||t[0]==="["){try{return parseJson(JSON.parse(t),base)}catch(e){}}
+  return parseLocal(h,base);
+}
+function parseLocal(html,base){const o=parseLocal0(html,base);const g=o.rows.filter(r=>r.good);if(g.length)o.rows=g;return o}
+function parseLocal0(html,base){
+  const d=new DOMParser().parseFromString(html,"text/html"),rows=[];
+  d.querySelectorAll("table").forEach(t=>{
+    const trs=[...t.querySelectorAll("tr")];if(trs.length<2)return;
+    let hi=trs.findIndex(tr=>tr.querySelectorAll("th").length>=3);if(hi<0)hi=0;
+    const head=[...trs[hi].querySelectorAll("th,td")].map(x=>x.textContent.trim().replace(/\s+/g," "));
+    const ix=re=>head.findIndex(h=>re.test(h.toLowerCase()));
+    const iNo=ix(/perkara|nomor/),iTgl=ix(/tanggal|tgl/),iJam=ix(/jam|waktu/),iRu=ix(/ruang/),iAg=ix(/agenda|acara/),iKe=ix(/keliling/),iMj=ix(/majelis|hakim/);
+    trs.slice(hi+1).forEach(tr=>{
+      const tds=[...tr.querySelectorAll("td")];if(tds.length<3)return;
+      const c=tds.map(td=>td.textContent.trim().replace(/\s+/g," ")),g=i=>i>=0&&c[i]!==undefined?c[i]:"";
+      let url="";const a=tr.querySelector("a[href]");
+      if(a){const h=a.getAttribute("href");if(h&&h!=="#"&&!h.startsWith("javascript")){try{url=new URL(h,base).href}catch(e){}}}
+      rows.push({good:iNo>=0&&(iJam>=0||iAg>=0||iTgl>=0),tgl:g(iTgl),jam:g(iJam),no:g(iNo)||c.find(x=>/\//.test(x))||c[1]||"",keliling:g(iKe),majelis:g(iMj),ruang:g(iRu),agenda:g(iAg),url,extra:head.map((h,i)=>[h,c[i]||""]).filter(([h,v])=>h&&v)});
+    });
+  });
+  return{updated:new Date().toLocaleString("id-ID"),rows};
+}
+const normU=u=>u.replace(/\/+$/,"");
+function pagLinks(h,u){
+  const d=new DOMParser().parseFromString(h,"text/html"),out=[];
+  d.querySelectorAll('.pagination a[href],.paging a[href],.pager a[href],[class*="paginat"] a[href]').forEach(a=>{
+    const v=a.getAttribute("href");if(!v||v==="#"||v.startsWith("javascript"))return;
+    try{const x=new URL(v,u);if(x.host===new URL(u).host&&!out.includes(x.href))out.push(x.href)}catch(e){}
+  });
+  return out;
+}
+async function crawl(H,U,limit){
+  const seen=new Set([normU(U)]),rows=[];let queue=pagLinks(H,U),n=0;
+  while(queue.length&&n<limit){
+    const batch=queue.splice(0,4).filter(u=>!seen.has(normU(u)));
+    batch.forEach(u=>seen.add(normU(u)));
+    const res=await Promise.all(batch.map(u=>to(fetch(u,{cache:"no-store"}),8000).then(r=>r.text()).then(h=>({u,h})).catch(()=>null)));
+    for(const r of res){if(!r)continue;n++;rows.push(...parseAny(r.h,r.u).rows.filter(x=>x.good!==false));pagLinks(r.h,r.u).forEach(u=>{if(!seen.has(normU(u))&&!queue.includes(u))queue.push(u)})}
+  }
+  return{rows,n};
+}
+/* ===== fetchDate: kirim tanggal sistem Android ke server lokal ===== */
+async function fetchDate(iso){
+  if(!BASE.H||!BASE.U)throw new Error("Halaman server belum dimuat");
+  const d=new DOMParser().parseFromString(BASE.H,"text/html");
+  const inp=[...d.querySelectorAll("input")].find(i=>i.name&&(
+      /dd\/mm/i.test(i.getAttribute("placeholder")||"")||
+      /tgl|tanggal|date/i.test(i.name)));
+  if(!inp)throw new Error("Form tanggal di halaman server tidak ditemukan");
+  const isDate=(inp.type||"").toLowerCase()==="date";
+  const [y,m,dd]=iso.split("-");
+  const val=isDate?iso:(dd+"/"+m+"/"+y);
+  const form=inp.closest("form");
+  const p=new URLSearchParams();
+  (form?form.querySelectorAll("input[name],select[name],textarea[name]"):[inp]).forEach(e=>{
+    const t=(e.type||"").toLowerCase();
+    if(!e.name||t==="submit"||t==="button")return;
+    if((t==="checkbox"||t==="radio")&&!e.checked)return;
+    p.set(e.name,e===inp?val:(e.value||""));
+  });
+  let action=BASE.U,method="GET";
+  if(form){
+    const a=form.getAttribute("action");
+    if(a)action=new URL(a,BASE.U).href;
+    method=(form.getAttribute("method")||"GET").toUpperCase();
+  }
+  const url=method==="GET"?action+(action.includes("?")?"&":"?")+p.toString():action;
+  const opt=method==="GET"?{cache:"no-store"}:{method:"POST",headers:LH,body:p.toString()};
+  const h=await to(fetch(url,opt),9000).then(async r=>{
+    const t=await r.text();
+    RAW=method+" "+url+(method==="POST"?"\n"+p.toString():"")+" · HTTP "+r.status+" · "+t.length+" karakter\n\n"+t;
+    return t;
+  });
+  return parseAny(h,url).rows.filter(r=>r.good!==false);
+}
+async function doLogin(c){
+  const h=await to(fetch(c.loginUrl,{cache:"no-store"}),7000).then(r=>r.text());
+  const d=new DOMParser().parseFromString(h,"text/html");
+  const form=[...d.querySelectorAll("form")].find(f=>f.querySelector("input[type=password]"));
+  let action=c.loginUrl;const p=new URLSearchParams();
+  if(form){
+    const a=form.getAttribute("action");if(a){try{action=new URL(a,c.loginUrl).href}catch(e){}}
+    let gotUser=false;
+    form.querySelectorAll("input[name]").forEach(i=>{
+      const t=(i.getAttribute("type")||"text").toLowerCase();
+      if(t==="password")p.set(i.name,c.pass);
+      else if((t==="text"||t==="email")&&!gotUser){p.set(i.name,c.user);gotUser=true}
+      else if(t==="hidden"||t==="submit")p.set(i.name,i.value||"");
+    });
+    if(!gotUser)p.set(c.uf,c.user);
+  }else{p.set(c.uf,c.user);p.set(c.pf,c.pass)}
+  await to(fetch(action,{method:"POST",headers:LH,body:p.toString()}),8000);
+}
+async function loadLocal(c){
+  const get=()=>to(fetch(c.searchUrl,{cache:"no-store"}),7000).then(async r=>{const t=await r.text();RAW="GET · HTTP "+r.status+" · "+t.length+" karakter\n\n"+t;return t});
+  let h=await get();
+  if(needLogin(h)){
+    await doLogin(c);
+    h=await get();
+    if(needLogin(h))throw new Error("Login gagal: username/password salah atau alamat login keliru");
+  }
+  let o=parseAny(h,c.searchUrl),H=h,U=c.searchUrl;
+  if(!o.rows.length||o.rows.every(r=>r.good===false)){
+    const d=new DOMParser().parseFromString(h,"text/html");
+    const as=[...d.querySelectorAll("a[href]")].filter(x=>{const v=x.getAttribute("href");return /jadwal/i.test(x.textContent)&&v&&v!=="#"&&!v.startsWith("javascript")});
+    const x=as.find(x=>/sidang/i.test(x.textContent))||as[0];
+    if(x){
+      const u=new URL(x.getAttribute("href"),c.searchUrl).href;
+      const h2=await to(fetch(u,{cache:"no-store"}),7000).then(async r=>{const t=await r.text();RAW="GET "+u+" · HTTP "+r.status+" · "+t.length+" karakter\n\n"+t;return t});
+      if(needLogin(h2))throw new Error("Login gagal: sesi tidak tersimpan");
+      o=parseAny(h2,u);H=h2;U=u;
+    }
+  }
+  let subN=-1;
+  if(o.rows.some(r=>r.good)){
+    try{
+      const d=new DOMParser().parseFromString(H,"text/html");
+      const li=[...d.querySelectorAll("li")].find(l=>{const a=l.querySelector(":scope>a");return a&&/^jadwal sidang/i.test(a.textContent.trim())});
+      const norm=u=>u.replace(/\/+$/,"");
+      const subs=[];
+      if(li)li.querySelectorAll("a[href]").forEach(a=>{if(a===li.querySelector(":scope>a"))return;
+        const t=a.textContent.trim(),v=a.getAttribute("href");
+        if(t&&v&&v!=="#"&&!v.startsWith("javascript")){try{subs.push([t,new URL(v,U).href])}catch(e){}}
+      });
+      subN=subs.length;if(subs.length){
+        o.rows.forEach(r=>{const m=subs.find(x=>norm(x[1])===norm(U));if(m)r.jenis=m[0]});
+        const res=await Promise.all(subs.filter(x=>norm(x[1])!==norm(U)).map(([t,u])=>to(fetch(u,{cache:"no-store"}),8000).then(r=>r.text()).then(x=>parseAny(x,u).rows.filter(r=>r.good).map(r=>(r.jenis=t,r))).catch(()=>[])));
+        const all=[...o.rows];res.forEach(a=>all.push(...a));
+        const m=new Map();all.forEach(r=>{const k=r.no+"|"+r.tgl+"|"+r.agenda;if(!m.has(k)||(!m.get(k).jenis&&r.jenis))m.set(k,r)});
+        o.rows=[...m.values()];
+      }
+    }catch(e){}
+  }
+  BASE={H,U};
+  if(o.rows.some(r=>r.good)){
+    try{
+      const cr=await crawl(H,U,12);
+      if(cr.n){
+        const all=[...o.rows,...cr.rows],m=new Map();
+        all.forEach(r=>{const k=r.no+"|"+r.tgl+"|"+r.agenda;if(!m.has(k))m.set(k,r)});
+        o.rows=[...m.values()];
+      }
+      o.updated=(o.updated||"")+" · halaman: "+(cr.n+1);
+    }catch(e){}
+  }
+  if(subN>=0)o.updated=(o.updated||"")+" · kategori terbaca: "+subN;
+  const exs=(c.extra||"").split(/\s+/).filter(u=>/^https?:/i.test(u));
+  if(exs.length){
+    const res=await Promise.all(exs.map(u=>to(fetch(u,{cache:"no-store"}),8000).then(r=>r.text()).then(x=>parseAny(x,u).rows.filter(r=>r.good!==false)).catch(()=>[])));
+    const all=[...o.rows];res.forEach(a=>all.push(...a));
+    const m=new Map();all.forEach(r=>{const k=r.no+"|"+r.tgl+"|"+r.agenda;if(!m.has(k))m.set(k,r)});
+    o.rows=[...m.values()];
+  }
+  if(!o.rows.length)throw new Error("Jadwal sidang tidak ditemukan di halaman ini (lihat respons di ⚙)");
+  try{localStorage.setItem("sidangLocal",JSON.stringify(o))}catch(e){}
+  return o;
+}
+const save=n=>{try{localStorage.setItem("cfg",JSON.stringify(n))}catch(e){}};
+let SKIP=false;
+function showLogin(msg){
+  const c=cfg();$("dt").textContent="Masuk ke SIPP lokal";$("dm").hidden=false;
+  $("db").innerHTML=(msg?`<p style="color:#c0392b">${esc(msg)}</p>`:"")+`<div class="k">Username</div><input id="l_u" value="${esc(c.user)}" autocapitalize="off" autocomplete="username"><div class="k">Password</div><input id="l_p" type="password" autocomplete="current-password"><button id="l_go">Masuk</button><button id="l_skip">Lewati (pakai SIPP online)</button>`;
+  $("l_go").onclick=()=>{save(Object.assign(cfg(),{user:$("l_u").value.trim(),pass:$("l_p").value}));$("dm").hidden=true;load()};
+  $("l_skip").onclick=()=>{SKIP=true;$("dm").hidden=true;load()};
+}
+
+/* ===== Ambil tanggal hari ini dari server lokal ===== */
+async function loadTodayFromServer(){
+  if(!BASE.H||!BASE.U)return;
+  const c=cfg();
+  if(c.autoToday==="0")return;
+  if(!FD){FD=todayISO();$("df").value=FD}
+  try{
+    const rows=await fetchDate(FD);
+    if(!rows.length)return;
+    const m=new Map(DATA.map(r=>[r.no+"|"+r.tgl+"|"+r.agenda,r]));
+    rows.forEach(r=>{const k=r.no+"|"+r.tgl+"|"+r.agenda;if(!m.has(k))m.set(k,r)});
+    DATA=[...m.values()];
+    render();
+    $("meta").textContent="Server lokal · hari ini ("+FD+") · "+rows.length+" sidang";
+  }catch(e){}
+}
+
+/* ===== Tampilkan peringatan sesuai lingkungan ===== */
+function showEnvWarn(){
+  const w=$("warn");
+  if(ENV.key==="https"){
+    w.style.display="block";
+    w.textContent="⚠️ "+ENV.note;
+  }else if(ENV.key==="file"){
+    w.style.display="block";
+    w.style.background="rgba(20,83,45,.1)";w.style.color="#14532d";w.style.borderColor="#14532d";
+    w.textContent="✅ Mode lokal (file://). Server 192.168.8.100 dapat diakses. Tanggal sistem HP akan dikirim otomatis.";
+  }
+}
+
+async function load(){
+  showEnvWarn();
+  const c=cfg();
+  // HTTPS → paksa online
+  if(ENV.key==="https"||c.mode==="online")return loadOnline();
+  if(!c.user){if(!SKIP){showLogin("");return}return loadOnline()}
+  $("meta").textContent="Menghubungi server lokal…";
+  try{
+    show(await loadLocal(c),"Server lokal");
+    await loadTodayFromServer();
+    return;
+  }catch(e){
+    if(/Login gagal/.test(e.message))showLogin(e.message);
+    if(c.mode==="auto")return loadOnline();
+    let k=null;try{k=JSON.parse(localStorage.getItem("sidangLocal"))}catch(_){}
+    if(k)return show(k,"Lokal gagal ("+e.message+") · data tersimpan");
+    DATA=[];render();$("meta").textContent="Server lokal gagal: "+e.message;
+  }
+}
+function openSettings(){
+  const c=cfg();$("dt").textContent="Sumber data";$("dm").hidden=false;
+  const f=(id,l,v,t)=>`<div class="k">${l}</div><input id="${id}" type="${t||"text"}" value="${esc(v)}" autocapitalize="off" autocomplete="off">`;
+  const envNote = ENV.key==="https"
+    ? '<p style="color:#c0392b;font-size:12px">⚠️ Halaman ini HTTPS — mode lokal dipaksa nonaktif (mixed content + CORS). Untuk akses 192.168.8.100, buka file dari penyimpanan HP (file://) atau bungkus jadi APK WebView.</p>'
+    : '';
+  $("db").innerHTML=envNote+
+    `<div class="k">Mode</div><select id="s_mode"><option value="auto">Otomatis (lokal dulu, lalu SIPP online)</option><option value="local">Server lokal saja</option><option value="online">SIPP online saja</option></select>`+
+    `<div class="k">Kirim tanggal hari ini otomatis</div><select id="s_today"><option value="1">Aktif</option><option value="0">Nonaktif</option></select>`+
+    f("s_search","Alamat data jadwal",c.searchUrl)+f("s_login","Alamat login",c.loginUrl)+f("s_user","Username",c.user)+f("s_pass","Password",c.pass,"password")+f("s_uf","Nama kolom username",c.uf)+f("s_pf","Nama kolom password",c.pf)+
+    '<div class="k">Halaman jadwal tambahan (satu alamat per baris)</div><textarea id="s_extra" rows="3" style="width:100%;margin:4px 0 8px;border:1px solid var(--bd)">'+esc(c.extra||"")+'</textarea><button id="s_save">Simpan & muat ulang</button><button id="s_out">Keluar (hapus login tersimpan)</button><button id="s_raw">Lihat respons server terakhir</button><p class="mut">Data login disimpan hanya di HP ini.</p>';
+  $("s_mode").value=c.mode;
+  $("s_today").value=c.autoToday||"1";
+  // kalau HTTPS, kunci dropdown mode ke online
+  if(ENV.key==="https"){ $("s_mode").value="online"; $("s_mode").disabled=true; }
+  $("s_out").onclick=()=>{save(Object.assign(cfg(),{user:"",pass:""}));$("dm").hidden=true;SKIP=false;load()};
+  $("s_raw").onclick=()=>{$("dt").textContent="Respons server";$("db").innerHTML='<pre style="white-space:pre-wrap;word-break:break-all;font-size:11px">'+esc((RAW||"Belum ada respons. Tutup, tekan ↻, lalu buka lagi.").slice(0,3500))+'</pre>'};
+  $("s_save").onclick=()=>{
+    const n={mode:$("s_mode").value,autoToday:$("s_today").value,searchUrl:$("s_search").value.trim(),loginUrl:$("s_login").value.trim(),user:$("s_user").value.trim(),pass:$("s_pass").value,uf:$("s_uf").value.trim()||"username",pf:$("s_pf").value.trim()||"password",extra:$("s_extra").value.trim()};
+    try{localStorage.setItem("cfg",JSON.stringify(n))}catch(e){}
+    $("dm").hidden=true;load();
+  };
+}
+
+$("list").onclick=e=>{if(e.target.id==="clr"){FJ="";FD="";FM="";$("df").value="";$("q").value="";$("r").value="";$("mj").value="";[...$("chips").children].forEach((b,i)=>b.classList.toggle("on",i===0));render();return}const c=e.target.closest(".card");if(c&&DATA[+c.dataset.i])openDetail(DATA[+c.dataset.i])};
+$("dc").onclick=()=>$("dm").hidden=true;$("dm").onclick=e=>{if(e.target.id==="dm")$("dm").hidden=true};
+$("cf").onclick=openSettings;
+$("chips").onclick=e=>{const b=e.target.closest("button");if(!b)return;FJ=b.dataset.j;[...$("chips").children].forEach(x=>x.classList.toggle("on",x===b));render()};
+$("df").onchange=async()=>{
+  FD=$("df").value;render();
+  if(FD&&!DATA.some(x=>dstr(x)===FD)&&cfg().mode!=="online"&&BASE.H){
+    $("st").textContent="Mengambil jadwal tanggal itu dari server…";
+    try{
+      const rows=await fetchDate(FD),m=new Map(DATA.map(r=>[r.no+"|"+r.tgl+"|"+r.agenda,r]));
+      rows.forEach(r=>{const k=r.no+"|"+r.tgl+"|"+r.agenda;if(!m.has(k))m.set(k,r)});
+      DATA=[...m.values()];show({rows:DATA,updated:META2},"Server lokal");
+    }catch(e){$("st").textContent="Gagal mengambil tanggal itu: "+e.message}
+  }
+};
+$("dx").onclick=()=>{FD="";$("df").value="";render()};
+$("mj").onchange=()=>{FM=$("mj").value;render()};
+$("q").oninput=render;$("r").onchange=render;$("rf").onclick=load;
+load();
+</script>
+</body>
+</html>
