@@ -101,9 +101,9 @@ async function fetchSIPPJadwal(isoDate) {
 
     populateRuanganFilter(rawJadwal);
     applyLocalFilters();
-  } catch (error) {
+    } catch (error) {
     console.error(error);
-    elStatus.textContent = 'Gagal terhubung ke server SIPP (192.168.8.100). Pastikan terhubung ke Wi-Fi kantor.';
+    elStatus.textContent = `Gagal terhubung ke SIPP: ${error.message || JSON.stringify(error)}`;
   }
 }
 
