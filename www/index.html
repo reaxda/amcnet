@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jadwal Sidang · PN Jombang</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <h1>⚖ Jadwal Sidang · PN Jombang</h1>
+    <div class="actions">
+      <button id="btn-refresh" title="Muat Ulang">↻</button>
+    </div>
+  </header>
+
+  <section class="filters">
+    <!-- Filter Tanggal (Otomatis terisi tanggal sistem Android) -->
+    <div class="filter-group">
+      <input type="date" id="filter-tanggal" aria-label="Tanggal Sidang" />
+      <button id="btn-hari-ini" class="btn-secondary">Hari Ini</button>
+    </div>
+
+    <!-- Filter Ruangan -->
+    <div class="filter-group">
+      <select id="filter-ruang">
+        <option value="">Semua ruang</option>
+      </select>
+    </div>
+
+    <!-- Filter Jenis Perkara -->
+    <div class="filter-group pills">
+      <button class="pill active" data-jenis="">Semua</button>
+      <button class="pill" data-jenis="Pid">Pidana</button>
+      <button class="pill" data-jenis="Pdt">Perdata</button>
+    </div>
+
+    <!-- Filter Majelis Hakim -->
+    <div class="filter-group">
+      <input type="text" id="filter-majelis" placeholder="Cari majelis / hakim..." />
+      <button id="btn-clear-majelis" class="btn-clear" title="Hapus">✕</button>
+    </div>
+  </section>
+
+  <main id="status-bar" class="status-bar">Memuat…</main>
+  <main id="jadwal-container" class="jadwal-list"></main>
+
+  <script src="app.js"></script>
+</body>
+</html>
